@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Foule Géante — Core-C Studio</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,Arial,sans-serif;background:#17324a;color:#17324a}
+#app{max-width:480px;height:100dvh;margin:auto;position:relative;background:linear-gradient(#aee3ff,#fff3d6);overflow:hidden}
+header{height:56px;display:flex;gap:6px;align-items:center;padding:7px 8px;background:#ffffffd9;backdrop-filter:blur(6px);position:relative;z-index:4}
+.pill{background:#fff;border-radius:999px;padding:6px 9px;font-weight:900;box-shadow:0 2px 8px #0002;font-size:13px;white-space:nowrap}
+.iconbtn{margin-left:auto;width:40px;height:40px;padding:0;border-radius:50%;font-size:18px}
+button{border:0;border-radius:16px;padding:12px 16px;font-weight:900;background:#ffcf3f;color:#17324a;box-shadow:0 4px 0 #d99a16;cursor:pointer;font-size:15px}
+button:active{transform:translateY(3px);box-shadow:none}button:disabled{opacity:.55}
+button.secondary{background:#e8f4ff;box-shadow:0 4px 0 #b9d4ea}
+#game{position:absolute;inset:56px 0 0;width:100%;height:calc(100dvh - 56px);touch-action:none;display:block}
+.panel{position:absolute;left:14px;right:14px;top:66px;max-height:calc(100dvh - 86px);overflow:auto;background:#fff;border-radius:24px;padding:16px;z-index:6;box-shadow:0 14px 44px #0004;text-align:center}
+.panel h1{margin:2px 0 8px;font-size:34px}.panel h2{margin:2px 0 8px}.panel p{margin:8px 0;line-height:1.35}
+.hidden{display:none!important}.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.levels{display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+.lvlbtn{width:44px;height:44px;padding:0;border-radius:14px}.lvlbtn.locked{background:#d7e3ec;box-shadow:0 4px 0 #aebfca;color:#718695}
+.skin{width:31%;padding:10px 3px;background:#eef7ff;box-shadow:0 4px 0 #c4ddef;font-size:13px}.skin.sel{outline:3px solid #ffcf3f}.skin .dot{display:block;width:26px;height:26px;border-radius:50%;margin:0 auto 5px;border:3px solid #17324a22}
+#toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:#17324a;color:#fff;padding:8px 14px;border-radius:999px;z-index:8;font-weight:900;opacity:0;transition:.18s;pointer-events:none;white-space:nowrap}
+#hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;background:#17324acc;color:#fff;border-radius:999px;padding:9px 14px;font-weight:900;pointer-events:none;white-space:nowrap}
+#photo{width:100%;max-height:300px;object-fit:contain;border-radius:16px;background:#dff3ff}
+.stars{font-size:30px;letter-spacing:4px;color:#f5a623}
+#adbar{height:12px;background:#e3edf5;border-radius:99px;overflow:hidden;margin:14px 0}#adfill{height:100%;width:0;background:#06d6a0}
+.small{font-size:13px;color:#557086}
+</style></head><body><div id="app">
+<header>
+ <div class="pill">Niv. <span id="lvl">1</span></div>
+ <div class="pill">Foule <span id="count">5</span></div>
+ <div class="pill">Score <span id="score">0</span></div>
+ <div class="pill">🪙 <span id="coins">0</span></div>
+ <button class="iconbtn" id="soundBtn" aria-label="Son">🔊</button>
+ <button class="iconbtn" id="shopBtn" style="margin-left:0" aria-label="Boutique">👕</button>
+</header>
+<canvas id="game"></canvas><div id="toast"></div><div id="hint" class="hidden">👆 Glisse pour déplacer le géant</div>
+
+<div class="panel" id="start">
+ <h1>Foule Géante</h1>
+ <p><b>Des centaines de petits personnages fusionnent en un géant vivant !</b></p>
+ <p>Glisse ton doigt pour absorber les passants et grossir. Évite les canons à mousse, flaques et barrières : ils dispersent ta foule.</p>
+ <p class="small">Portes vertes = bonus · zones rouges = danger · photo à la fin de chaque niveau</p>
+ <button id="play" style="font-size:20px;padding:15px 34px">▶ JOUER</button>
+ <div class="row"><button class="secondary" id="daily">🎁 Récompense du jour</button><button class="secondary" id="how">Comment jouer</button></div>
+ <p class="small" id="bestLine"></p>
+ <div class="levels" id="levels"></div>
+</div>
+
+<div class="panel hidden" id="help">
+ <h2>Comment jouer</h2>
+ <p>👆 <b>Glisse</b> à gauche / droite : le géant suit ton doigt.</p>
+ <p>🧍 <b>Passants</b> : touche-les pour les absorber, le géant grandit.</p>
+ <p>🟢 <b>Portes</b> : choisis le meilleur bonus (+ foule ou ×2).</p>
+ <p>🔴 <b>Canons, flaques, barrières</b> : annoncés en rouge, ils font perdre des personnages.</p>
+ <p>📸 À la fin : photo du géant à partager, pièces et étoiles.</p>
+ <div class="row"><button id="closeHelp">Compris !</button></div>
+</div>
+
+<div class="panel hidden" id="end">
+ <h2 id="endTitle">Photo finale</h2><div class="stars" id="stars">★★★</div>
+ <img id="photo" alt="Photo du géant">
+ <p id="endText"></p>
+ <div class="row"><button id="share">📸 Partager la photo</button><button id="again">Niveau suivant ▶</button></div>
+ <div class="row"><button class="secondary" id="replay">Rejouer</button><button class="secondary" id="reward">▶ Pub récompensée : pièces ×2</button></div>
+ <div class="row"><button class="secondary" id="menuBtn">Menu</button></div>
+</div>
+
+<div class="panel hidden" id="shop">
+ <h2>Boutique skins</h2><p class="small">Cosmétique seulement, aucun avantage obligatoire.</p>
+ <div class="row" id="skins"></div>
+ <div class="row"><button id="closeShop">Fermer</button></div>
+</div>
+
+<div class="panel hidden" id="ad">
+ <h2>Pub récompensée simulée</h2><p>Dans l’application Android, une vraie pub récompensée se lancera ici, seulement si tu appuies.</p>
+ <div id="adbar"><div id="adfill"></div></div><p id="adText">3…</p>
+</div>
+</div>
+<script>
+'use strict';
+const c=document.getElementById('game'),x=c.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=360,H=600,DPR=1;
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=c.clientWidth||360;H=c.clientHeight||600;c.width=W*DPR;c.height=H*DPR;x.setTransform(DPR,0,0,DPR,0,0);draw()}
+addEventListener('resize',resize);
+
+// ---------- Sauvegarde ----------
+const store={get(k,d){try{const v=localStorage.getItem('fg2_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('fg2_'+k,JSON.stringify(v))}catch(e){}}};
+let level=store.get('level',1),unlocked=store.get('unlocked',1),coins=store.get('coins',0),
+    skin=store.get('skin','Classique'),owned=store.get('owned',['Classique']),
+    best=store.get('best',0),muted=store.get('muted',false),seenHelp=store.get('help',false);
+
+// ---------- Sons (WebAudio, aucun fichier) ----------
+let AC=null;
+function beep(f,d=.09,type='sine',g=.12,slide=0){if(muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),v=AC.createGain();o.type=type;o.frequency.value=f;if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(40,f+slide),AC.currentTime+d);v.gain.setValueAtTime(g,AC.currentTime);v.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(v).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+const sfx={absorb(){beep(520,.09,'sine',.1,260)},gate(){beep(660,.14,'triangle',.14,440)},hit(){beep(160,.2,'sawtooth',.12,-80)},shoot(){beep(900,.12,'square',.05,-500)},win(){[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.16,'triangle',.14),i*110))},coin(){beep(1180,.08,'sine',.1,300)},click(){beep(700,.05,'sine',.07)}};
+
+// ---------- Données ----------
+const colors=['#ef476f','#ffd166','#06d6a0','#118ab2','#9b5de5','#f15bb5','#00bbf9','#ff8c42'];
+const skins=[['Classique',0,'#118ab2'],['Pirate',150,'#333333'],['Astronaute',300,'#e8eef7'],['Héros',500,'#e63946'],['Robot',800,'#8fa8b8'],['Doré',1500,'#f5b301']];
+const LEVELS=12;
+function levelCfg(l){return{len:4200+l*450,speed:2.5+Math.min(1.6,l*.13),crowds:16+l*2,traps:5+Math.floor(l*1.2),gates:2+Math.floor((l-1)/4),goal:32+l*9}}
+let playing=false,paused=false,px=.5,target=.5,dist=0,count=5,score=0,combo=0,comboT=0,
+    people=[],traps=[],gates=[],balls=[],parts=[],floats=[],last=0,shake=0,walk=0,rewarded=false,lastGain=0,photoURL='';
+
+function save(){store.set('level',level);store.set('unlocked',unlocked);store.set('coins',coins);store.set('skin',skin);store.set('owned',owned);store.set('best',best);store.set('muted',muted);update()}
+function update(){$('lvl').textContent=level;$('count').textContent=Math.floor(count);$('score').textContent=score;$('coins').textContent=coins;$('soundBtn').textContent=muted?'🔇':'🔊';
+ $('bestLine').textContent=best?('Meilleure foule : '+best+' personnes · Niveau débloqué : '+unlocked):''}
+let toastT=null;
+function toast(t){const e=$('toast');e.textContent=t;e.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>e.style.opacity=0,1500)}
+
+// Générateur pseudo-aléatoire stable par niveau
+function rng(seed){let s=seed*9301+49297;return()=>{s=(s*9301+49297)%233280;return s/233280}}
+function buildLevel(){
+ const cfg=levelCfg(level),r=rng(level*77+13);people=[];traps=[];gates=[];balls=[];parts=[];floats=[];
+ for(let i=0;i<cfg.crowds;i++){const lane=[.24,.5,.76][Math.floor(r()*3)];
+  people.push({x:lane+(r()-.5)*.07,d:500+i*(cfg.len-900)/cfg.crowds+r()*160,n:2+Math.floor(r()*(4+Math.ceil(level/2))),done:false,ph:r()*6})}
+ const types=['canon','flaque','barriere'];
+ for(let i=0;i<cfg.traps;i++){const type=types[i%3];
+  traps.push({x:type==='canon'?(i%2?.06:.94):[.24,.5,.76][Math.floor(r()*3)],d:900+i*(cfg.len-1400)/cfg.traps+r()*200,type,hit:false,cd:0,ph:r()*6})}
+ for(let i=0;i<cfg.gates;i++){const mult=i%2===1;
+  gates.push({d:1100+i*(cfg.len-1800)/Math.max(1,cfg.gates),left:mult?{t:'x2'}:{t:'+'+(6+level),v:6+level},right:mult?{t:'+'+(10+level*2),v:10+level*2}:{t:'x2'},done:false})}
+}
+function start(lv){if(lv)level=lv;const cfg=levelCfg(level);dist=0;count=5;score=0;combo=0;px=target=.5;rewarded=false;buildLevel();
+ ['start','end','shop','help','ad'].forEach(id=>$(id).classList.add('hidden'));
+ playing=true;paused=false;last=performance.now();
+ if(!seenHelp){$('hint').classList.remove('hidden');setTimeout(()=>$('hint').classList.add('hidden'),3200);seenHelp=true;store.set('help',true)}
+ save();requestAnimationFrame(loop)}
+
+// ---------- Dessin ----------
+function person(cx,cy,s,col,ph){const b=Math.sin(walk*9+(ph||0))*s*.35;
+ x.fillStyle=col;x.beginPath();x.arc(cx,cy-s*1.15,s*.52,0,7);x.fill();               // tête
+ x.fillRect(cx-s*.42,cy-s*.62,s*.84,s*1.05);                                          // corps
+ x.strokeStyle=col;x.lineWidth=s*.3;x.lineCap='round';x.beginPath();                  // bras/jambes
+ x.moveTo(cx-s*.4,cy-s*.3);x.lineTo(cx-s*.85,cy+s*.25+b*.4);x.moveTo(cx+s*.4,cy-s*.3);x.lineTo(cx+s*.85,cy+s*.25-b*.4);
+ x.moveTo(cx-s*.22,cy+s*.42);x.lineTo(cx-s*.3+b,cy+s*1.15);x.moveTo(cx+s*.22,cy+s*.42);x.lineTo(cx+s*.3-b,cy+s*1.15);x.stroke()}
+function giant(cx,gy,r){
+ const skinCol=(skins.find(s=>s[0]===skin)||skins[0])[2],step=Math.sin(walk*7),bob=Math.abs(Math.sin(walk*7))*r*.05;
+ x.fillStyle='#00000026';x.beginPath();x.ellipse(cx,gy+r*1.02,r*.8,r*.13,0,0,7);x.fill();
+ // jambes
+ x.strokeStyle=skinCol;x.lineWidth=r*.3;x.lineCap='round';x.beginPath();
+ x.moveTo(cx-r*.3,gy+r*.35);x.lineTo(cx-r*.34+step*r*.22,gy+r*.98);
+ x.moveTo(cx+r*.3,gy+r*.35);x.lineTo(cx+r*.34-step*r*.22,gy+r*.98);x.stroke();
+ // bras
+ x.lineWidth=r*.24;x.beginPath();
+ x.moveTo(cx-r*.62,gy-r*.55-bob);x.lineTo(cx-r*1.02,gy+r*.18+step*r*.16);
+ x.moveTo(cx+r*.62,gy-r*.55-bob);x.lineTo(cx+r*1.02,gy+r*.18-step*r*.16);x.stroke();
+ // corps : silhouette lisible
+ x.fillStyle=skinCol;x.beginPath();
+ x.moveTo(cx-r*.68,gy+r*.5);x.quadraticCurveTo(cx-r*.78,gy-r*.75,cx,gy-r*.88-bob);
+ x.quadraticCurveTo(cx+r*.78,gy-r*.75,cx+r*.68,gy+r*.5);x.quadraticCurveTo(cx,gy+r*.68,cx-r*.68,gy+r*.5);x.fill();
+ x.strokeStyle='#17324a';x.lineWidth=3;x.stroke();
+ // foule à l'intérieur du corps
+ x.save();x.clip();
+ const n=Math.min(110,Math.floor(count*1.7));
+ for(let i=0;i<n;i++){const a=i*2.399,rr=Math.sqrt((i+.5)/110);
+  person(cx+Math.cos(a)*rr*r*.62,gy-r*.12-bob+Math.sin(a)*rr*r*.62,Math.max(4.5,r*.1),colors[i%colors.length],i)}
+ x.restore();
+ // tête
+ const hy=gy-r*1.18-bob;
+ x.fillStyle='#ffd9b3';x.beginPath();x.arc(cx,hy,r*.36,0,7);x.fill();x.strokeStyle='#17324a';x.lineWidth=3;x.stroke();
+ x.fillStyle='#17324a';x.beginPath();x.arc(cx-r*.13,hy-r*.05,Math.max(2,r*.045),0,7);x.arc(cx+r*.13,hy-r*.05,Math.max(2,r*.045),0,7);x.fill();
+ x.lineWidth=3;x.beginPath();x.arc(cx,hy+r*.05,r*.16,.2,Math.PI-.2);x.stroke();
+ if(skin==='Pirate'){x.fillStyle='#222';x.beginPath();x.ellipse(cx,hy-r*.3,r*.46,r*.2,0,Math.PI,0);x.fill();x.fillRect(cx-r*.5,hy-r*.34,r,6)}
+ if(skin==='Astronaute'){x.strokeStyle='#ffffff';x.lineWidth=7;x.beginPath();x.arc(cx,hy,r*.45,0,7);x.stroke()}
+ if(skin==='Héros'){x.fillStyle='#e63946';x.beginPath();x.moveTo(cx-r*.55,gy-r*.8);x.lineTo(cx-r*1.15,gy+r*.75+step*4);x.lineTo(cx-r*.2,gy+r*.6);x.fill()}
+ if(skin==='Robot'){x.strokeStyle='#5b6b7a';x.lineWidth=4;x.beginPath();x.moveTo(cx,hy-r*.36);x.lineTo(cx,hy-r*.62);x.stroke();x.fillStyle='#ef476f';x.beginPath();x.arc(cx,hy-r*.66,5,0,7);x.fill()}
+ if(skin==='Doré'){x.fillStyle='#f5b301';x.beginPath();for(let i=0;i<5;i++){const gx=cx-r*.32+i*r*.16;x.moveTo(gx,hy-r*.34);x.lineTo(gx+r*.08,hy-r*.58);x.lineTo(gx+r*.16,hy-r*.34)}x.fill()}
+ // badge foule
+ x.fillStyle='#17324a';const label='🧍 '+Math.floor(count);x.font='900 14px system-ui';const tw=x.measureText(label).width+18;
+ x.beginPath();x.roundRect(cx-tw/2,hy-r*.95,tw,24,12);x.fill();x.fillStyle='#fff';x.textAlign='center';x.fillText(label,cx,hy-r*.95+17);
+}
+function draw(){
+ const cfg=levelCfg(level),gy=H-165;
+ x.clearRect(0,0,W,H);x.save();
+ if(shake>.4){x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.86}
+ // ciel, immeubles, route
+ x.fillStyle='#aee3ff';x.fillRect(0,0,W,H);
+ x.fillStyle='#ffe29a';x.beginPath();x.arc(W-52,54,26,0,7);x.fill();
+ for(let i=0;i<7;i++){const by=((i*170+dist*.55)%(H+180))-90;
+  x.fillStyle=colors[i%colors.length]+'66';x.fillRect(4,by,W*.11,120);x.fillRect(W*.89,by+60,W*.11,120);
+  x.fillStyle='#ffffff88';for(let k=0;k<4;k++){x.fillRect(12,by+14+k*26,10,12);x.fillRect(W*.89+10,by+74+k*26,10,12)}}
+ x.fillStyle='#93a9ba';x.fillRect(W*.13,0,W*.74,H);
+ x.fillStyle='#7e97a9';x.fillRect(W*.13,0,6,H);x.fillRect(W*.87-6,0,6,H);
+ x.strokeStyle='#ffffffaa';x.lineWidth=5;x.setLineDash([30,30]);x.lineDashOffset=dist%60;
+ x.beginPath();x.moveTo(W*.375,0);x.lineTo(W*.375,H);x.moveTo(W*.625,0);x.lineTo(W*.625,H);x.stroke();x.setLineDash([]);
+ const Y=d=>gy-(d-dist);
+ // arrivée
+ const fy=Y(cfg.len);
+ if(fy>-80&&fy<H+80){for(let i=0;i<10;i++){x.fillStyle=i%2?'#17324a':'#fff';x.fillRect(W*.13+i*W*.074,fy,W*.074,18)}
+  x.fillStyle='#17324a';x.font='900 17px system-ui';x.textAlign='center';x.fillText('🏁 ARRIVÉE',W/2,fy-10)}
+ // portes bonus
+ gates.forEach(g=>{const y=Y(g.d);if(g.done||y<-90||y>H+90)return;
+  [['left',W*.13,W*.37],['right',W*.5,W*.37]].forEach(([side,gx,gw])=>{const o=g[side];
+   x.fillStyle=o.t==='x2'?'#06d6a0cc':'#2ec4b6cc';x.fillRect(gx,y-64,gw,64);
+   x.strokeStyle='#fff';x.lineWidth=4;x.strokeRect(gx+3,y-61,gw-6,58);
+   x.fillStyle='#fff';x.font='900 26px system-ui';x.textAlign='center';x.fillText(o.t,gx+gw/2,y-24)})});
+ // passants
+ people.forEach(p=>{const y=Y(p.d);if(p.done||y<-70||y>H+70)return;
+  for(let i=0;i<Math.min(12,p.n);i++)person(p.x*W+(i%4-1.5)*16,y+Math.floor(i/4)*19,7.5,colors[(i+level)%colors.length],p.ph+i);
+  x.fillStyle='#17324a';x.font='900 14px system-ui';x.textAlign='center';x.fillText('+'+p.n,p.x*W,y-30)});
+ // pièges annoncés en rouge
+ traps.forEach(t=>{const y=Y(t.d);if(y<-90||y>H+90)return;const tx=t.x*W;
+  if(t.type==='flaque'){x.fillStyle='#ef476f55';x.beginPath();x.ellipse(tx,y,58,22,0,0,7);x.fill();
+   x.fillStyle='#2a9dcc';x.beginPath();x.ellipse(tx,y,48,16,0,0,7);x.fill();
+   x.fillStyle='#fff';x.font='900 13px system-ui';x.textAlign='center';x.fillText('💧',tx,y+5)}
+  else if(t.type==='barriere'){x.fillStyle='#ef476f55';x.fillRect(tx-52,y-26,104,52);
+   for(let i=0;i<4;i++){x.fillStyle=i%2?'#fff':'#ef476f';x.fillRect(tx-48+i*24,y-12,24,24)}
+   x.fillStyle='#17324a';x.font='900 12px system-ui';x.textAlign='center';x.fillText('🚧',tx,y-20)}
+  else{const dir=t.x<.5?1:-1;x.fillStyle='#ef476f33';x.fillRect(dir>0?tx:tx-W*.3,y-17,W*.3,34);
+   x.fillStyle='#5b6b7a';x.fillRect(tx-20,y-16,40,34);x.fillRect(tx+(dir>0?14:-44),y-7,30,13);
+   x.fillStyle='#17324a';x.beginPath();x.arc(tx-11,y+22,8,0,7);x.arc(tx+11,y+22,8,0,7);x.fill();
+   x.font='900 13px system-ui';x.textAlign='center';x.fillText('⚠️',tx,y-26)}});
+ // projectiles mousse
+ balls.forEach(b=>{x.fillStyle='#fff';x.strokeStyle='#bcd9ea';x.lineWidth=2;
+  [[0,0,13],[-9,5,9],[9,5,9],[0,-8,9]].forEach(([dx,dy,r])=>{x.beginPath();x.arc(b.x+dx,b.y+dy,r,0,7);x.fill();x.stroke()})});
+ giant(px*W,gy,Math.min(96,30+count*1.05));
+ // particules + textes flottants
+ parts=parts.filter(p=>p.life>0);parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.12;p.life--;x.fillStyle=p.col;x.beginPath();x.arc(p.x,p.y,4,0,7);x.fill()});
+ floats=floats.filter(f=>f.life>0);floats.forEach(f=>{f.y-=1.1;f.life--;x.globalAlpha=Math.min(1,f.life/24);x.fillStyle=f.col;x.font='900 19px system-ui';x.textAlign='center';x.fillText(f.t,f.x,f.y);x.globalAlpha=1});
+ // progression + objectif
+ x.fillStyle='#ffffffcc';x.beginPath();x.roundRect(W*.16,10,W*.68,26,13);x.fill();
+ x.fillStyle='#06d6a0';x.beginPath();x.roundRect(W*.16+3,13,(W*.68-6)*Math.min(1,dist/cfg.len),20,10);x.fill();
+ x.fillStyle='#17324a';x.font='900 12px system-ui';x.textAlign='center';
+ x.fillText('Objectif : '+cfg.goal+' personnes',W/2,27);
+ if(combo>=3){x.fillStyle='#ef476f';x.font='900 20px system-ui';x.fillText('COMBO ×'+combo,W/2,58)}
+ x.restore();
+}
+function burst(bx,by,col,n){for(let i=0;i<(n||16);i++)parts.push({x:bx,y:by,vx:(Math.random()-.5)*6,vy:-Math.random()*5,life:26+Math.random()*14,col})}
+function floatText(t,col){floats.push({t,col:col||'#17324a',x:px*W,y:H-300,life:46})}
+
+// ---------- Boucle ----------
+function loop(t){
+ if(!playing||paused)return;
+ const cfg=levelCfg(level),dt=Math.min(34,t-last||16);last=t;
+ const step=cfg.speed*dt*.17;dist+=step;walk+=dt*.006;
+ px+=(target-px)*Math.min(1,dt*.012);
+ if(comboT>0){comboT-=dt;if(comboT<=0)combo=0}
+ const gy=H-165,r=Math.min(96,30+count*1.05),reach=.13+r/W*.55;
+ people.forEach(p=>{if(p.done)return;const y=gy-(p.d-dist);
+  if(Math.abs(y-gy)<76&&Math.abs(p.x-px)<reach){p.done=true;count+=p.n;combo++;comboT=2600;
+   score+=p.n*10*combo;burst(px*W,gy-70,'#ffd166');floatText('+'+p.n,'#0a8a5f');sfx.absorb()}});
+ gates.forEach(g=>{if(g.done)return;const y=gy-(g.d-dist);
+  if(y>=gy-10){g.done=true;const o=px<.5?g.left:g.right;
+   if(o.t==='x2'){const add=Math.min(Math.floor(count),60);count+=add;floatText(add>=Math.floor(count-add)?'FOULE ×2 !':'FOULE +'+add+' !','#0a8a5f')}else{count+=o.v;floatText('+'+o.v,'#0a8a5f')}
+   score+=200;burst(px*W,gy-90,'#06d6a0',26);sfx.gate()}});
+ traps.forEach(tr=>{const y=gy-(tr.d-dist);
+  if(tr.type==='canon'&&!tr.hit&&y>gy-330&&y<gy-40){tr.cd-=dt;
+   if(tr.cd<=0){tr.cd=1500;const dir=tr.x<.5?1:-1;balls.push({x:tr.x*W+dir*44,y,vx:dir*(2.6+level*.12),hit:false});sfx.shoot()}}
+  if(!tr.hit&&tr.type!=='canon'&&Math.abs(y-gy)<52&&Math.abs(tr.x-px)<reach*.82){
+   tr.hit=true;const lost=Math.min(Math.max(0,count-3),tr.type==='barriere'?10:6);
+   count-=lost;combo=0;shake=15;burst(px*W,gy-40,'#ef476f');floatText('-'+Math.floor(lost),'#ef476f');sfx.hit();toast(tr.type==='barriere'?'Barrière ! Foule dispersée':'Flaque ! Foule dispersée')}});
+ balls.forEach(b=>{b.x+=b.vx*dt*.06;b.y+=step*.55;
+  if(!b.hit&&Math.abs(b.y-(gy-40))<58&&Math.abs(b.x-px*W)<r*.75){b.hit=true;
+   const lost=Math.min(Math.max(0,count-3),8);count-=lost;combo=0;shake=15;
+   burst(px*W,gy-60,'#ffffff',22);floatText('-'+Math.floor(lost),'#ef476f');sfx.hit();toast('Canon à mousse !')}});
+ balls=balls.filter(b=>!b.hit&&b.x>-40&&b.x<W+40&&b.y<H+40);
+ count=Math.min(999,Math.max(3,count));score+=Math.floor(step*.4);update();draw();
+ if(dist>=cfg.len)return finish();
+ requestAnimationFrame(loop);
+}
+function finish(){
+ playing=false;const cfg=levelCfg(level),final=Math.floor(count);
+ score+=final*15;lastGain=final*2+level*15;coins+=lastGain;
+ if(final>best)best=final;
+ const stars=final>=cfg.goal?3:final>=cfg.goal*.65?2:1;
+ unlocked=Math.max(unlocked,Math.min(LEVELS,level+1));
+ $('stars').textContent='★★★'.slice(0,stars)+'☆☆☆'.slice(0,3-stars);
+ $('endTitle').textContent=final>=cfg.goal?'Géant légendaire !':'Photo finale';
+ $('endText').innerHTML='Foule finale : <b>'+final+' personnes</b> (objectif '+cfg.goal+')<br>Score : <b>'+score+'</b> · Gain : <b>'+lastGain+' pièces</b>';
+ draw();try{photoURL=c.toDataURL('image/png');$('photo').src=photoURL}catch(e){photoURL=''}
+ $('reward').disabled=false;$('end').classList.remove('hidden');
+ burst(W/2,H/2,'#ffd166',40);sfx.win();save();renderLevels();
+}
+
+// ---------- Contrôles ----------
+function move(e){const r=c.getBoundingClientRect();target=Math.max(.2,Math.min(.8,(e.clientX-r.left)/r.width))}
+c.addEventListener('pointerdown',e=>{move(e);try{c.setPointerCapture(e.pointerId)}catch(err){}});
+c.addEventListener('pointermove',e=>{if(e.buttons)move(e)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing){paused=true}else if(paused){paused=false;last=performance.now();requestAnimationFrame(loop)}});
+
+// ---------- Interface ----------
+function renderLevels(){$('levels').innerHTML='';for(let i=1;i<=LEVELS;i++){const b=document.createElement('button');
+ b.className='lvlbtn'+(i>unlocked?' locked':'');b.textContent=i>unlocked?'🔒':i;
+ b.onclick=()=>{if(i>unlocked)return toast('Termine le niveau '+(i-1)+' d’abord');sfx.click();start(i)};$('levels').appendChild(b)}}
+function renderShop(){$('skins').innerHTML='';skins.forEach(([name,price,col])=>{const b=document.createElement('button');
+ b.className='skin'+(skin===name?' sel':'');
+ b.innerHTML='<span class="dot" style="background:'+col+'"></span>'+name+'<br>'+(owned.includes(name)?(skin===name?'Équipé':'Choisir'):'🪙 '+price);
+ b.onclick=()=>{if(!owned.includes(name)){if(coins<price)return toast('Pas assez de pièces');coins-=price;owned.push(name);sfx.coin()}
+  skin=name;save();renderShop();draw();toast('Skin '+name)};$('skins').appendChild(b)})}
+$('play').onclick=()=>{sfx.click();start(level)};
+$('again').onclick=()=>{sfx.click();start(Math.min(LEVELS,level+1))};
+$('replay').onclick=()=>{sfx.click();start(level)};
+$('menuBtn').onclick=()=>{$('end').classList.add('hidden');$('start').classList.remove('hidden');renderLevels();update();draw()};
+$('how').onclick=()=>$('help').classList.remove('hidden');
+$('closeHelp').onclick=()=>$('help').classList.add('hidden');
+$('shopBtn').onclick=()=>{renderShop();$('shop').classList.remove('hidden')};
+$('closeShop').onclick=()=>$('shop').classList.add('hidden');
+$('soundBtn').onclick=()=>{muted=!muted;save();toast(muted?'Son coupé':'Son activé');if(!muted)sfx.click()};
+$('daily').onclick=()=>{const today=new Date().toDateString(),yest=new Date(Date.now()-864e5).toDateString();
+ if(store.get('daily','')===today)return toast('Déjà prise aujourd’hui, reviens demain');
+ const streak=store.get('daily','')===yest?store.get('streak',0)+1:1;
+ store.set('daily',today);store.set('streak',streak);
+ const gain=50+Math.min(6,streak-1)*25;coins+=gain;sfx.coin();save();
+ toast('🎁 Jour '+streak+' : +'+gain+' pièces')};
+$('reward').onclick=()=>{if(rewarded)return;$('ad').classList.remove('hidden');let s=3;
+ $('adfill').style.width='0';$('adText').textContent=s+'…';
+ const iv=setInterval(()=>{s--;$('adfill').style.width=((3-s)/3*100)+'%';
+  if(s>0){$('adText').textContent=s+'…'}else{clearInterval(iv);$('ad').classList.add('hidden');
+   rewarded=true;coins+=lastGain;$('reward').disabled=true;sfx.coin();save();
+   toast('Récompense : +'+lastGain+' pièces')}},700)};
+$('share').onclick=async()=>{
+ const text='Je suis devenu un géant de '+Math.floor(count)+' personnes dans Foule Géante (Core-C Studio) !';
+ try{
+  if(photoURL&&navigator.canShare){const blob=await(await fetch(photoURL)).blob();
+   const file=new File([blob],'foule-geante.png',{type:'image/png'});
+   if(navigator.canShare({files:[file]})){await navigator.share({title:'Foule Géante',text,files:[file]});return}}
+  if(navigator.share){await navigator.share({title:'Foule Géante',text});return}
+  throw 0;
+ }catch(e){
+  if(photoURL){const a=document.createElement('a');a.href=photoURL;a.download='foule-geante.png';a.click();toast('Photo téléchargée')}
+  else toast('Partage indisponible')}};
+
+buildLevel();renderLevels();update();resize();draw();
+</script></body></html>
