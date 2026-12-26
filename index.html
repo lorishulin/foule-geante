@@ -14,7 +14,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#eadfc8;font-family:
 <canvas id="game"></canvas>
 <script>
 "use strict";
-/* Foule Géante v8 — direction validée : rue pavée claire, petits ronds à grands yeux,
+/* Foule Géante v9 épurée — direction validée : rue pavée claire, petits ronds à grands yeux,
    géant grappe dense, mur de briques, interface bleue. Glisser + taper. Zéro émoji. */
 const canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
 let W=0,H=0,DPR=1;
@@ -24,9 +24,9 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,rand=(a,b
 function rng(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
 
 /* ---------- Sauvegarde ---------- */
-const SAVE_KEY="foule-geante-v8";
+const SAVE_KEY="foule-geante-v9";
 let save={level:1,coins:60,startLvl:0,powerLvl:0,shield:false,skin:"blue",skins:["blue"],best:0};
-try{const s=JSON.parse(localStorage.getItem(SAVE_KEY))||JSON.parse(localStorage.getItem("foule-geante-v6"));if(s)save=Object.assign(save,s)}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(SAVE_KEY))||JSON.parse(localStorage.getItem("foule-geante-v8"))||JSON.parse(localStorage.getItem("foule-geante-v6"));if(s)save=Object.assign(save,s)}catch(e){}
 function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save))}catch(e){}}
 const SKINS={blue:{name:"Bleu",main:"#1597ff",dark:"#0b63c9",light:"#6fd0ff",price:0},
 violet:{name:"Violet",main:"#9b4dff",dark:"#6525c9",light:"#cf9aff",price:180},
@@ -47,29 +47,28 @@ function say(t){msg=t;msgT=2.2}
 function genLevel(lv){
   const R=lv<=2?rng(lv*7919):Math.random;
   const rr=(a,b)=>a+R()*(b-a), ri=(a,b)=>Math.round(rr(a,b));
-  const rows=lv===1?7:lv===2?8:Math.min(13,8+Math.floor(lv/2));
+  const rows=lv===1?5:lv===2?6:Math.min(8,6+Math.floor(lv/4));
   const gs=[];let greyTotal=0;
   for(let i=0;i<rows;i++){
-    const dist=260+i*230+rr(-30,30);
-    const greyN=ri(7,11)+Math.min(8,lv);
-    const redN=ri(10,16)+Math.min(26,lv*2);
+    const dist=340+i*360;
+    const greyN=ri(8,12)+Math.min(6,lv);
+    const redN=ri(9,14)+Math.min(18,lv*2);
     const side=R()<0.5?-1:1;
-    if(i%3===2){
-      gs.push({lane:side*0.62,dist,n:greyN,type:"grey",done:false,seed:R()*9});
-      gs.push({lane:-side*0.62,dist:dist+10,n:redN,type:"red",done:false,seed:R()*9});
+    if(i%2===1){ /* choix clair : gris d'un côté, rouge de l'autre, bien espacés */
+      gs.push({lane:side*0.58,dist,n:greyN,type:"grey",done:false,seed:R()*9});
+      gs.push({lane:-side*0.58,dist,n:redN,type:"red",done:false,seed:R()*9});
       greyTotal+=greyN;
-    }else if(i%3===1){
-      gs.push({lane:rr(-0.7,0.7),dist,n:redN,type:"red",done:false,seed:R()*9});
+    }else if(i%4===2){
+      gs.push({lane:side*0.35,dist,n:redN,type:"red",done:false,seed:R()*9});
     }else{
-      gs.push({lane:rr(-0.75,0.75),dist,n:greyN,type:"grey",done:false,seed:R()*9});
+      gs.push({lane:side*0.35,dist,n:greyN,type:"grey",done:false,seed:R()*9});
       greyTotal+=greyN;
-      if(lv>=3&&R()<0.55)gs.push({lane:rr(-0.8,0.8),dist:dist+120,n:ri(8,14)+lv,type:"red",done:false,seed:R()*9});
     }
   }
   const start=16+save.startLvl*10;
   const reachable=start+greyTotal;
-  return{groups:gs,start,target:Math.round(reachable*0.92),
-    wall:Math.round(95+lv*38),boss:Math.round(reachable*0.58)+Math.min(30,lv*2),speed:Math.min(345,205+lv*12)};
+  return{groups:gs,start,target:Math.round(reachable*0.85),
+    wall:Math.round(95+lv*27),boss:Math.round(reachable*0.62)+Math.min(34,lv*2),speed:Math.min(330,200+lv*11)};
 }
 let LV=null;
 function startLevel(lv){
@@ -145,11 +144,11 @@ function blob(x,y,r,col,angry,bob){
   ctx.restore();
 }
 const GREY={main:"#aeb6bf",dark:"#7d8791",light:"#dde3e9"},RED={main:"#ff3b30",dark:"#b80f16",light:"#ff8a7a"};
-function crowdOffsets(n,seed){const R=rng(Math.floor((seed||1)*1000)+n*37),pts=[],m=Math.min(n,110);
+function crowdOffsets(n,seed){const R=rng(Math.floor((seed||1)*1000)+n*37),pts=[],m=Math.min(n,42);
   for(let i=0;i<m;i++){const a=R()*Math.PI*2,d=Math.sqrt(R());pts.push({x:Math.cos(a)*d,y:Math.sin(a)*d*0.62,ph:R()*7})}
   return pts.sort((a,b)=>a.y-b.y)}
 function drawCrowd(cx,cy,n,col,scale,angry,seed){
-  const pts=crowdOffsets(n,seed),spread=(26+Math.sqrt(Math.max(n,1))*9)*scale,r=15*scale;
+  const pts=crowdOffsets(n,seed),spread=(20+Math.sqrt(Math.min(n,42))*7)*scale,r=14*scale;
   pts.forEach(p=>blob(cx+p.x*spread,cy+p.y*spread*0.8,r,col,angry,Math.sin(time*9+p.ph)*2.2*scale));
 }
 
@@ -208,8 +207,8 @@ function gear(x,y,r){ctx.save();ctx.fillStyle="#fff";for(let i=0;i<8;i++){ctx.sa
 function topBar(){
   buttons.push({id:"pause",x:12,y:12,w:52,h:52});pill(12,12,52,52);
   ctx.fillStyle="#fff";ctx.fillRect(28,26,7,24);ctx.fillRect(41,26,7,24);
-  const lw=Math.min(150,W*0.36);pill(74,14,lw,48);text("Niveau "+level,74+lw/2,39,24);
-  const cw=Math.min(140,W*0.32);pill(W-74-cw,14,cw,48);coinIcon(W-74-cw+28,38,15);text(String(save.coins),W-74-cw/2+16,39,25);
+  const lw=Math.min(132,W*0.32);pill(72,14,lw,48);text("Niveau "+level,72+lw/2,39,22);
+  const cw=Math.min(118,W*0.28);pill(W-72-cw,14,cw,48);coinIcon(W-72-cw+24,38,14);text(String(save.coins),W-72-cw/2+14,39,23);
   buttons.push({id:"shopTop",x:W-62,y:12,w:52,h:52});pill(W-62,12,52,52);gear(W-36,38,15);
 }
 function bottomBar(){
@@ -307,7 +306,7 @@ function drawShop(){
   text("BOUTIQUE",W/2,py+36,34,"#0b63c9");
   coinIcon(W/2-52,py+72,15);text(save.coins+" pièces",W/2+18,py+73,22,"#8a5a00");
   text("Gagne des pièces en finissant les niveaux",W/2,py+98,15,"#5a7a99","center",700);
-  const cw=(pw-36)/2,ch=Math.min(168,(ph-190)/3),y0=py+116;
+  const cw=(pw-36)/2,ch=Math.min(196,(ph-190)/3),y0=py+116;
   SHOP.forEach((it,i)=>{
     const x=px+12+(i%2)*(cw+12),y=y0+Math.floor(i/2)*(ch+10);
     const owned=it.skin&&save.skins.includes(it.skin),equipped=it.skin&&save.skin===it.skin;
@@ -315,18 +314,18 @@ function drawShop(){
     ctx.save();ctx.shadowColor="rgba(20,60,110,.22)";ctx.shadowBlur=8;ctx.shadowOffsetY=3;
     ctx.fillStyle=equipped?"#d8f3ff":"#fff";rr(x,y,cw,ch,20);ctx.fill();ctx.restore();
     ctx.lineWidth=equipped?4:2;ctx.strokeStyle=equipped?"#0b8cff":"#cfe6f7";rr(x,y,cw,ch,20);ctx.stroke();
-    const cx=x+cw/2,cy=y+ch*0.34;
-    if(it.icon==="crowd")drawCrowd(cx,cy,18,skin(),0.75,false,3);
-    else if(it.icon==="skin")drawGiant(cx,cy+8,Math.min(96,ch*0.72),40,SKINS[it.skin],false,0);
-    else if(it.icon==="shield"){ctx.fillStyle="#0b8cff";ctx.beginPath();ctx.moveTo(cx,cy-34);ctx.lineTo(cx+30,cy-20);ctx.lineTo(cx+30,cy+8);ctx.quadraticCurveTo(cx+30,cy+34,cx,cy+44);ctx.quadraticCurveTo(cx-30,cy+34,cx-30,cy+8);ctx.lineTo(cx-30,cy-20);ctx.closePath();ctx.fill();
-      ctx.fillStyle="#bfe6ff";ctx.beginPath();ctx.moveTo(cx,cy-24);ctx.lineTo(cx+20,cy-15);ctx.lineTo(cx+20,cy+6);ctx.quadraticCurveTo(cx+20,cy+25,cx,cy+33);ctx.quadraticCurveTo(cx-20,cy+25,cx-20,cy+6);ctx.lineTo(cx-20,cy-15);ctx.closePath();ctx.fill()}
-    else drawGiant(cx,cy+10,Math.min(96,ch*0.72),40,skin(),false,1);
-    text(it.name,cx,y+ch-58,19,"#123a5e");
-    text(it.desc,cx,y+ch-36,13,"#6a87a3","center",700);
+    const cx=x+cw/2,cy=y+ch*0.26;
+    if(it.icon==="crowd")drawCrowd(cx,cy,14,skin(),0.62,false,3);
+    else if(it.icon==="skin")drawGiant(cx,cy+6,Math.min(78,ch*0.52),40,SKINS[it.skin],false,0);
+    else if(it.icon==="shield"){ctx.fillStyle="#0b8cff";ctx.beginPath();ctx.moveTo(cx,cy-28);ctx.lineTo(cx+24,cy-16);ctx.lineTo(cx+24,cy+6);ctx.quadraticCurveTo(cx+24,cy+27,cx,cy+35);ctx.quadraticCurveTo(cx-24,cy+27,cx-24,cy+6);ctx.lineTo(cx-24,cy-16);ctx.closePath();ctx.fill();
+      ctx.fillStyle="#bfe6ff";ctx.beginPath();ctx.moveTo(cx,cy-19);ctx.lineTo(cx+16,cy-12);ctx.lineTo(cx+16,cy+5);ctx.quadraticCurveTo(cx+16,cy+20,cx,cy+26);ctx.quadraticCurveTo(cx-16,cy+20,cx-16,cy+5);ctx.lineTo(cx-16,cy-12);ctx.closePath();ctx.fill()}
+    else drawGiant(cx,cy+6,Math.min(78,ch*0.52),40,skin(),false,1);
+    text(it.name,cx,y+ch*0.58,18,"#123a5e");
+    text(it.desc,cx,y+ch*0.58+22,12.5,"#6a87a3","center",700);
     const label=equipped?"ÉQUIPÉ":owned?"ÉQUIPER":active?"ACTIF":it.price()+" pièces";
-    buttons.push({id:"buy:"+it.id,x:x+12,y:y+ch-28,w:cw-24,h:24});
-    pill(x+12,y+ch-28,cw-24,24,equipped||active?"#39b56a":save.coins>=it.price()||owned?"#0b8cff":"#9db4c6");
-    text(label,cx,y+ch-15,15);
+    buttons.push({id:"buy:"+it.id,x:x+12,y:y+ch-34,w:cw-24,h:28});
+    pill(x+12,y+ch-34,cw-24,28,equipped||active?"#39b56a":save.coins>=it.price()||owned?"#0b8cff":"#9db4c6");
+    text(label,cx,y+ch-19,15);
     if(it.id==="start"&&save.startLvl)text("Niv. "+save.startLvl,x+cw-34,y+18,14,"#0b63c9");
     if(it.id==="power"&&save.powerLvl)text("Niv. "+save.powerLvl,x+cw-34,y+18,14,"#0b63c9");
   });
@@ -349,8 +348,8 @@ function drawRun(){
   groups.filter(g=>!g.done&&g.dist<1500&&g.dist>-80).sort((a,b)=>b.dist-a.dist).forEach(gr=>{
     const p=proj(gr.lane,gr.dist);
     drawCrowd(p.x,p.y,gr.n,gr.type==="red"?RED:GREY,p.s,gr.type==="red",gr.seed);
-    pill(p.x-30*p.s,p.y-78*p.s,60*p.s,30*p.s,gr.type==="red"?"#e02b20":"#7d8791");
-    text(String(gr.n),p.x,p.y-62*p.s,20*p.s+6);
+    const cw2=44*p.s+14;pill(p.x-cw2/2,p.y-86*p.s,cw2,26*p.s+8,gr.type==="red"?"#e02b20":"#7d8791");
+    text(String(gr.n),p.x,p.y-72*p.s,17*p.s+5);
   });
   const px=W/2+playerLane*roadHalf(playerY())*0.72;
   drawCrowd(px,playerY(),count,skin(),1,false,5);
