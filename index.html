@@ -74,8 +74,15 @@ function formationPoints(n){
 
 /* ---------- État ---------- */
 const SAVE_KEY = "foule-geante-v6";
-let save = {level:1, coins:0};
-try{ const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if(s && s.level) save = s; }catch(e){}
+let save = {level:1, coins:0, startLvl:0, shield:false, skin:"blue", skins:["blue"]};
+try{ const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if(s && s.level) save = Object.assign(save, s); }catch(e){}
+function playerColor(){ return save.skin || "blue"; }
+const SKINS = [
+  {id:"blue", name:"Bleu", price:0},
+  {id:"violet", name:"Violet", price:150},
+  {id:"vert", name:"Vert", price:250},
+];
+function startPrice(){ return 80 + save.startLvl * 40; }
 function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
 
 let state = "menu";
@@ -111,19 +118,60 @@ function setCount(n){
 }
 function layoutLevel(){
   const L = level;
-  setCount(16 + L * 2);
+  // Niveaux 1 et 2 fixes (tutoriels), niveaux suivants générés au hasard.
+  let defs, wallHp, bossN, startN;
+  if(L === 1){
+    startN = 18; wallHp = 70; bossN = 40;
+    defs = [
+      {z:16, x:-0.45, n:12, color:"gray"},
+      {z:32, x: 0.45, n:14, color:"gray"},
+      {z:48, x:-0.55, n: 8, color:"red"},
+      {z:64, x: 0.30, n:16, color:"gray"},
+      {z:82, x:-0.45, n:14, color:"red"},
+    ];
+  } else if(L === 2){
+    startN = 20; wallHp = 95; bossN = 55;
+    defs = [
+      {z:15, x: 0.40, n:14, color:"gray"},
+      {z:30, x:-0.50, n:12, color:"red"},
+      {z:45, x:-0.25, n:16, color:"gray"},
+      {z:60, x: 0.50, n:18, color:"red"},
+      {z:75, x: 0.10, n:18, color:"gray"},
+      {z:90, x:-0.40, n:22, color:"red"},
+    ];
+  } else {
+    const diff = Math.min(1, (L - 2) / 8); // difficulté qui monte puis se stabilise
+    startN = 20 + Math.min(10, L);
+    wallHp = Math.round(95 + L * 19 + rand(0, 30));
+    bossN = Math.round(48 + L * 9 + rand(0, 14));
+    defs = [];
+    const nGroups = 6 + Math.floor(rand(0, 3));
+    let grayTotal = 0;
+    for(let i=0;i<nGroups;i++){
+      const isRed = i > 0 && Math.random() < 0.34 + diff * 0.18;
+      const n = isRed
+        ? Math.round(rand(11, 17) + L * 2.0)
+        : Math.round(rand(11, 16) + L * 0.4);
+      if(!isRed) grayTotal += n;
+      defs.push({z:15 + i * 14 + rand(-3,3), x:rand(-0.62,0.62), n, color:isRed?"red":"gray"});
+    }
+    // Garantie d'équilibre : assez de gris pour battre mur + boss en jouant bien.
+    const needed = bossN + 24 - startN;
+    if(grayTotal < needed){
+      const grays = defs.filter(d=>d.color==="gray");
+      let missing = needed - grayTotal, i = 0;
+      while(missing > 0 && grays.length){
+        const add = Math.min(missing, 8);
+        grays[i % grays.length].n += add; missing -= add; i++;
+      }
+    }
+  }
+  setCount(startN + save.startLvl * 10);
   playerX = 0; targetX = 0; scroll = 0; formT = 0; floaters = []; particles = [];
-  const defs = [
-    {z:16, x:-0.45, n:12 + L*2, color:"gray"},
-    {z:32, x: 0.45, n:14 + L*2, color:"gray"},
-    {z:48, x:-0.2,  n: 9 + L*2, color:"red"},
-    {z:64, x: 0.35, n:16 + L*2, color:"gray"},
-    {z:80, x: 0.0,  n:20 + L*3, color:"red"},
-  ];
   groups = defs.map(d=>({...d, done:false, members:Array.from({length:d.n},()=>makeUnit(d.color))}));
-  wall = {z:100, hp:55 + L*15, maxHp:55 + L*15, shake:0, broken:false};
-  boss = {n:42 + L*8, members:[]};
-  boss.members = Array.from({length:boss.n},()=>makeUnit("red"));
+  const wallZ = Math.max(...defs.map(d=>d.z)) + 20;
+  wall = {z:wallZ, hp:wallHp, maxHp:wallHp, shake:0, broken:false};
+  boss = {n:bossN, members:Array.from({length:bossN},()=>makeUnit("red"))};
 }
 function startLevel(){ layoutLevel(); state = "run"; }
 
@@ -132,6 +180,8 @@ const COLORS = {
   blue:{body:"#2f7df6", dark:"#1b5fd0", light:"#6fb0ff"},
   gray:{body:"#9aa3ad", dark:"#767f89", light:"#c3cad1"},
   red :{body:"#f04b4b", dark:"#c93333", light:"#ff8a7a"},
+  violet:{body:"#8b5cf6", dark:"#6d3fd4", light:"#bb9bff"},
+  vert:{body:"#22b573", dark:"#148a54", light:"#6fe3ae"},
 };
 function rr(x,y,w,h,r){
   ctx.beginPath();
@@ -367,7 +417,7 @@ function drawButtons(){
     rr(b.x, b.y, b.w, b.h, 18);
     ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.stroke();
     ctx.fillStyle = b.primary ? "#ffffff" : "#1c2733";
-    ctx.font = "800 22px system-ui, sans-serif";
+    ctx.font = "800 " + (b.label.length > 18 ? 18 : 22) + "px system-ui, sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(b.label, b.x + b.w/2, b.y + b.h/2 + 1);
   }
@@ -413,10 +463,10 @@ function drawCrowdDispersed(){
     const y = groundY(zRel);
     const x = roadX(playerX + sl.x * scaleAt(zRel) * 1.25);
     const s = 48 * scaleAt(zRel) * units[i].scale;
-    drawUnit(x, y, s, "blue", units[i].phase, time);
+    drawUnit(x, y, s, playerColor(), units[i].phase, time);
     topY = Math.min(topY, y - s);
   }
-  drawCounter(roadX(playerX), topY, count, "blue");
+  drawCounter(roadX(playerX), topY, count, playerColor());
 }
 function drawGroup(gr){
   const zRel = gr.z - scroll;
@@ -454,27 +504,27 @@ function update(dt){
   playerX = lerp(playerX, targetX, Math.min(1, dt * 10));
 
   if(state === "run"){
-    scroll += dt * 11;
+    scroll += dt * (11 + Math.min(3.5, level * 0.35));
     for(const gr of groups){
       if(gr.done) continue;
       const dz = gr.z - scroll;
-      if(dz < 5.5 && dz > -4 && Math.abs(gr.x - playerX) < 0.62){
+      if(dz < 5.5 && dz > -4 && Math.abs(gr.x - playerX) < 0.50){
         gr.done = true;
         const cy = groundY(7);
         if(gr.color === "gray"){
           setCount(count + gr.n);
-          addFloater(roadX(playerX), cy - 120, "+" + gr.n, "#2f7df6");
+          addFloater(roadX(playerX), cy - 120, "+" + gr.n, COLORS[playerColor()].body);
           burst(roadX(gr.x), groundY(7), "#9aa3ad", 14);
         } else if(count >= gr.n){
-          const loss = Math.max(1, Math.round(gr.n * 0.45));
-          setCount(count - loss + Math.round(gr.n * 0.55));
+          const loss = Math.max(1, Math.round(gr.n * 0.70));
+          setCount(count - loss + Math.round(gr.n * 0.30));
           addFloater(roadX(playerX), cy - 120, "Gagné !", "#2f9e44");
           burst(roadX(gr.x), groundY(7), "#f04b4b", 18);
         } else {
           const loss = Math.min(count - 1, gr.n);
           setCount(count - loss);
           addFloater(roadX(playerX), cy - 120, "-" + loss, "#e23b3b");
-          burst(roadX(playerX), cy - 40, "#2f7df6", 16);
+          burst(roadX(playerX), cy - 40, COLORS[playerColor()].body, 16);
           if(count <= 0) state = "lose";
         }
       } else if(dz < -6){
@@ -491,19 +541,20 @@ function update(dt){
     if(formT >= 1) state = state === "wallForm" ? "wall" : "arena";
   }
   else if(state === "arena"){
-    boss.n -= dt * (1.2 + count * 0.035);
+    boss.n -= dt * (1.0 + count * 0.030);
     arenaLossT += dt;
     if(arenaLossT > 0.55){
       arenaLossT = 0;
-      setCount(count - (boss.n > count ? 2 : 1));
-      addFloater(W/2 - W*0.18, H*0.46, boss.n > count ? "-2" : "-1", "#2f7df6");
+      const loss = Math.max(1, Math.round(boss.n / 42)) + (boss.n > count ? 1 : 0);
+      setCount(count - loss);
+      addFloater(W/2 - W*0.18, H*0.46, "-" + loss, COLORS[playerColor()].body);
     }
     boss.members.length = Math.max(0, Math.round(boss.n));
-    if(Math.random() < dt * 6) burst(W/2 + rand(-70,70), H*0.52 + rand(-40,40), Math.random()<0.5?"#2f7df6":"#f04b4b", 4);
+    if(Math.random() < dt * 6) burst(W/2 + rand(-70,70), H*0.52 + rand(-40,40), Math.random()<0.5?COLORS[playerColor()].body:"#f04b4b", 4);
     if(boss.n <= 0){
       boss.n = 0; boss.members.length = 0;
       stars = count >= 34 ? 3 : count >= 20 ? 2 : 1;
-      coinsWon = 30 + level * 10 + Math.round(count);
+      coinsWon = 40 + level * 10 + Math.round(count * 0.6);
       save.coins += coinsWon;
       if(level >= save.level) save.level = level + 1;
       persist();
@@ -517,14 +568,14 @@ function update(dt){
 function tapHit(){
   if(state === "wall"){
     punchSide = -punchSide; punchT = 1;
-    const dmg = Math.max(2, Math.round(count / 8));
+    const dmg = Math.max(2, Math.round(count / 9));
     wall.hp -= dmg; wall.shake = 1;
     const wy = groundY(13);
     burst(W/2 + punchSide * W*0.20, wy - H*0.20, "#e0564b", 16);
     addFloater(W/2 + punchSide * W*0.20, wy - H*0.30, "-" + dmg, "#e23b3b");
-    if(Math.random() < 0.35 && count > 6){
+    if(Math.random() < (save.shield ? 0.12 : 0.42) && count > 6){
       setCount(count - 1);
-      addFloater(W/2, H*0.66, "-1", "#2f7df6");
+      addFloater(W/2, H*0.66, "-1", COLORS[playerColor()].body);
     }
     if(wall.hp <= 0){
       wall.broken = true;
@@ -533,7 +584,7 @@ function tapHit(){
     }
   } else if(state === "arena"){
     punchSide = -punchSide; punchT = 1;
-    boss.n -= Math.max(1.2, count * 0.032);
+    boss.n -= Math.max(1.0, count * 0.028);
     boss.members.length = Math.max(0, Math.round(boss.n));
     burst(W/2 + W*0.16, H*0.50, "#f04b4b", 10);
   }
@@ -546,16 +597,58 @@ function render(){
 
   if(state === "menu"){
     if(!units.length) layoutLevel();
-    const top = drawGiant(units.slice(0, Math.min(units.length, 90)), W/2, H*0.66, H*0.40, "blue", time, 0);
-    drawCounter(W/2, top, count, "blue");
+    const top = drawGiant(units.slice(0, Math.min(units.length, 90)), W/2, H*0.66, H*0.40, playerColor(), time, 0);
+    drawCounter(W/2, top, count, playerColor());
     ctx.fillStyle = "#1c2733"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = "900 " + Math.round(Math.min(W*0.105, 44)) + "px system-ui, sans-serif";
     ctx.fillText("FOULE GÉANTE", W/2, H*0.13);
     ctx.font = "700 17px system-ui, sans-serif"; ctx.fillStyle = "#5a6672";
     ctx.fillText("Absorbe, deviens géant, casse le mur !", W/2, H*0.13 + 44);
     const bw = Math.min(W*0.72, 300);
-    buttons.push({x:W/2-bw/2, y:H*0.74, w:bw, h:64, label:"JOUER  —  Niveau " + level, primary:true, action:()=>startLevel()});
-    pill(W/2, H*0.74 + 80, "Pièces : " + save.coins, "rgba(255,255,255,0.92)", "#1c2733", 17);
+    buttons.push({x:W/2-bw/2, y:H*0.72, w:bw, h:64, label:"JOUER  —  Niveau " + level, primary:true, action:()=>startLevel()});
+    buttons.push({x:W/2-bw/2, y:H*0.72 + 76, w:bw, h:56, label:"BOUTIQUE  —  " + save.coins + " pièces", primary:false, action:()=>{ state = "shop"; }});
+    ctx.font = "700 15px system-ui, sans-serif"; ctx.fillStyle = "#5a6672"; ctx.textAlign = "center";
+    ctx.fillText("Les pièces servent dans la boutique", W/2, H*0.72 + 152);
+  }
+  else if(state === "shop"){
+    ctx.fillStyle = "#1c2733"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = "900 34px system-ui, sans-serif";
+    ctx.fillText("BOUTIQUE", W/2, H*0.10);
+    pill(W/2, H*0.10 + 34, "Tes pièces : " + save.coins, "rgba(255,255,255,0.94)", "#1c2733", 18);
+    const pw = Math.min(W*0.88, 380);
+    const items = [
+      {title:"Départ +10", desc:"Commence chaque niveau avec 10 de plus" + (save.startLvl ? " (déjà +" + save.startLvl*10 + ")" : ""),
+       price:startPrice(), can:true, action:()=>{ if(save.coins >= startPrice()){ save.coins -= startPrice(); save.startLvl++; persist(); layoutLevel(); } }},
+      {title:"Bouclier du mur", desc:save.shield ? "Déjà acheté : pertes réduites au mur" : "Perds beaucoup moins de foule au mur",
+       price:save.shield ? 0 : 120, can:!save.shield, action:()=>{ if(!save.shield && save.coins >= 120){ save.coins -= 120; save.shield = true; persist(); } }},
+      ...SKINS.filter(sk=>sk.id !== "blue").map(sk=>({
+        title:"Foule " + sk.name.toLowerCase(),
+        desc:save.skin === sk.id ? "Couleur utilisée" : save.skins.includes(sk.id) ? "Achetée, appuie pour l'utiliser" : "Change la couleur de ta foule",
+        price:save.skins.includes(sk.id) ? 0 : sk.price, can:true, skin:sk.id,
+        action:()=>{
+          if(save.skins.includes(sk.id)){ save.skin = sk.id; persist(); }
+          else if(save.coins >= sk.price){ save.coins -= sk.price; save.skins.push(sk.id); save.skin = sk.id; persist(); }
+        }})),
+    ];
+    let y = H*0.24;
+    for(const it of items){
+      panel(W/2, y + 44, pw, 88);
+      if(it.skin){
+        for(let k=0;k<3;k++) drawUnit(W/2 - pw/2 + 34 + k*17, y + 66, 34, it.skin, k*1.3, time);
+      }
+      ctx.textAlign = "left"; ctx.fillStyle = "#1c2733";
+      ctx.font = "800 20px system-ui, sans-serif";
+      ctx.fillText(it.title, W/2 - pw/2 + (it.skin ? 96 : 20), y + 30);
+      ctx.font = "600 14px system-ui, sans-serif"; ctx.fillStyle = "#5a6672";
+      ctx.fillText(it.desc, W/2 - pw/2 + (it.skin ? 96 : 20), y + 58);
+      const label = !it.can ? "OK" : it.price === 0 ? "Utiliser" : it.price + " pièces";
+      const bw2 = 112;
+      buttons.push({x:W/2 + pw/2 - bw2 - 14, y:y + 22, w:bw2, h:44, label, primary:it.can && (it.price === 0 || save.coins >= it.price), action:it.action});
+      y += 102;
+    }
+    const bw = Math.min(W*0.72, 300);
+    buttons.push({x:W/2-bw/2, y:Math.min(y + 8, H - 84), w:bw, h:56, label:"Retour", primary:false,
+      action:()=>{ layoutLevel(); state = "menu"; }});
   }
   else if(state === "run"){
     const sorted = [...groups].sort((a,b)=>b.z - a.z);
@@ -569,8 +662,8 @@ function render(){
     drawWall(13);
     const gh = lerp(H*0.18, H*0.40, formT);
     const baseY = lerp(H*0.88, H*0.90, formT);
-    const top = drawGiant(units, roadX(playerX * (1-formT)), baseY, gh, "blue", time, punchT);
-    drawCounter(W/2, top, count, "blue");
+    const top = drawGiant(units, roadX(playerX * (1-formT)), baseY, gh, playerColor(), time, punchT);
+    drawCounter(W/2, top, count, playerColor());
     drawTopBar();
     if(state === "wall") pill(W/2, H - 72, "TAPE POUR FRAPPER !", "#e23b3b", "#ffffff", 21);
     else pill(W/2, H - 72, "La foule devient GÉANTE...", "rgba(28,39,51,0.88)", "#ffffff", 18);
@@ -588,15 +681,15 @@ function render(){
     const bossTop = drawGiant(boss.members, cx + rx*0.36, cy - ry*0.02, bossH, "red", time, 0);
     drawCounter(cx + rx*0.36, bossTop, Math.max(0, Math.ceil(boss.n)), "red");
     const gh = H * 0.36 * clamp(0.55 + count / 110, 0.62, 1.05);
-    const top = drawGiant(units, cx - rx*0.36, cy + ry*0.82, gh, "blue", time, punchT);
-    drawCounter(cx - rx*0.36, top, count, "blue");
+    const top = drawGiant(units, cx - rx*0.36, cy + ry*0.82, gh, playerColor(), time, punchT);
+    drawCounter(cx - rx*0.36, top, count, playerColor());
     drawTopBar();
     if(state === "arena") pill(W/2, H - 72, "TAPE pour frapper plus fort !", "#e23b3b", "#ffffff", 19);
   }
   else if(state === "win" || state === "lose"){
     const win = state === "win";
     if(win){
-      drawGiant(units, W/2, H*0.98, H*0.32, "blue", time, 0);
+      drawGiant(units, W/2, H*0.98, H*0.32, playerColor(), time, 0);
     }
     const pw = Math.min(W*0.86, 360), ph = win ? 330 : 270;
     const cy = H * 0.40;
@@ -682,6 +775,7 @@ requestAnimationFrame(frame);
   if(q === "wall"){ startLevel(); setCount(58); scroll = wall.z - 13; state = "wall"; formT = 1; wall.hp = wall.maxHp * 0.55; }
   if(q === "arena"){ startLevel(); setCount(52); state = "arena"; formT = 1; }
   if(q === "win"){ startLevel(); setCount(46); stars = 3; coinsWon = 86; state = "win"; }
+  if(q === "shop"){ save.coins = 320; state = "shop"; }
   if(q === "lose"){ startLevel(); setCount(0); state = "lose"; }
   render();
 })();
