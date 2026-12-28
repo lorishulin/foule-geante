@@ -1,5 +1,9 @@
 # Foule Géante — Core-C Studio
 
+## Projet actif — non réutilisable
+
+Ce projet est actif et utilisé par Core-C Studio. Son code, ses images et son contenu ne peuvent pas être copiés, réutilisés ou republiés sans autorisation.
+
 Jeu mobile HTML5 original, genre foule qui fusionne en géant vivant.
 
 - 12 niveaux, drag tactile, aucun défilement
